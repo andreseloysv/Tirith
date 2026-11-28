@@ -5,6 +5,7 @@ import { html, useState } from '../../vendor/preact-htm.js';
 import { setUi } from '../store.js';
 import { agoText, go } from '../common.js';
 import { useAnswer, WORDS } from './answer.js';
+import { md } from '../md.js';
 import { t } from '../i18n.js';
 
 const kind = (k) => ({ credentials: t('Credentials'), payment: t('Payment'), account: t('Account'), device: t('Device'), decision: t('Decision'), approval: t('Approval'), lane: t('Agent') })[k];
@@ -20,7 +21,8 @@ export function openCards(s) {
   return cards.concat(lanes);
 }
 
-/** `p`: the project chip (only where several projects show); `full`: the whole question, not two lines; `done`: an
+/** `p`: the project chip (only where several projects show); `full`: the whole question, not two lines, drawn as the
+    Markdown it is (its lines stay lines: a card may list several things, one per line); `done`: an
     answered or closed card (its label: 'Answered', 'Closed', else 'Done'), drawn without its answer box; `here`: drawn on its own lane, so without the link to it. */
 export function Need({ o, p, full, done, here }) {
   const [draft, setDraft] = useState('');
@@ -30,7 +32,7 @@ export function Need({ o, p, full, done, here }) {
   const lane = o.lane && !here ? html`<button type="button" class="nlane" onClick=${() => { setUi('openLane', o.lane); go('agents', o.project); }}
     title=${t('Open the agent this question is for')}>${o.kind === 'lane' ? t('An agent asks the manager') : t('For an agent')}${o.item ? `: ${o.item.slice(0, 90)}${o.item.length > 90 ? '…' : ''}` : ''}</button>` : null;
   return html`<li class=${`ncard${done ? ' done' : ''}`}>
-    <div class="nhead"><div class=${`ntitle${full ? ' open' : ''}`}>${o.question}</div>${p ? html`<span class="nchip nproj"><i class="pdot" style=${`background:${p.color || '#9ca3af'}`}></i>${p.name || p.id}</span>` : null}
+    <div class="nhead">${full ? html`<div class="ntitle open" dangerouslySetInnerHTML=${{ __html: md(o.question) }} />` : html`<div class="ntitle">${o.question}</div>`}${p ? html`<span class="nchip nproj"><i class="pdot" style=${`background:${p.color || '#9ca3af'}`}></i>${p.name || p.id}</span>` : null}
       <span class="nchip">${done ? (typeof done === 'string' ? doneWord(done) : t('Done')) : kind(o.kind) || o.kind}</span>${done ? null : html`<span class="nage">${agoText(o.at)}</span>`}
       ${done || o.kind === 'lane' ? null : html`<button type="button" class="nclose" disabled=${busy} title=${t('Close this card: it is no longer needed')} aria-label=${t('Close this card')} onClick=${close}>×</button>`}</div>
     ${lane}
