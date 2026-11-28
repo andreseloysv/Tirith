@@ -52,8 +52,8 @@ neobot safari type <target> <text> [<url>]    (the managers and bots) type <text
 neobot safari find [<words>] [<url>]           (the managers and bots) what can be pressed and typed into on the page, each with the words click and type take and its state; with words, whatever holds them (also inside frames, where read sees nothing)
 neobot safari wait <words> [<url>]             (the managers and bots) answer once something with those words is on the page, 15 seconds at most: how commands chained in one call wait for a page
 neobot chrome|edge open|read|find|click|type|wait …   (the managers and bots, on Windows) the same six in the owner's Chrome or Edge, through UI Automation: the tab in front of each window
-neobot browser [use neobot|safari|chrome|edge] (the managers and bots) the browser the owner chose for acting on the web, or set their choice (safari on a Mac; chrome, edge on Windows)
-neobot browser login <url>                    (the managers and bots) show that page in NeoBot's own browser on the owner's screen, to sign in once
+neobot browser [use neobot|safari|chrome|edge] (the owner, the managers and bots) the browser the owner chose for acting on the web, or set their choice (safari on a Mac; chrome, edge on Windows)
+neobot browser login <url>                    (the owner, the managers and bots) show that page in NeoBot's own browser on the owner's screen, to sign in once
 (modules add: neobot room …, neobot net …, neobot models …, neobot guard …)
 Who calls is known by a token alone: yours is <home>/owner.token (0600, unreadable inside the sandbox), read by
 these commands in your terminal; an agent's is TIRITH_TOKEN, which says its lane, or its role, project and bot.

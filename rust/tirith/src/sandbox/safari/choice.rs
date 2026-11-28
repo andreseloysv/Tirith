@@ -35,7 +35,7 @@ pub fn how(which: &str) -> String {
     format!("{which}: act in the owner's {name} with neobot {which} open|read|find|click|type|wait; a sign-in is theirs, in their {name}: open the page with neobot {which} open <url> and give them its link")
 }
 
-/// `neobot browser` (which one, and how), `use <name>` (the owner's choice) and `login <url>`.
+/// `neobot browser` (which one, and how), `use <name>` (the owner's choice) and `login <url>`, for a chat role.
 pub fn browser(
     app: &Shared,
     lane: &str,
@@ -45,6 +45,19 @@ pub fn browser(
     url: &str,
 ) -> Result<String, String> {
     chat_role(app, lane, role)?;
+    chosen_by(app, cmd, which, url)
+}
+
+/// The same three typed by the owner in their own terminal: the choice is theirs, and so is the sign-in.
+pub fn owners(app: &Shared, cmd: &str, which: &str, url: &str) -> Result<String, String> {
+    let shown = "NeoBot's browser is open at that page: sign in there and close the window when done; your bots keep the session";
+    match cmd {
+        "login" => super::login::open(&app.home, url).map(|_| shown.to_string()),
+        _ => chosen_by(app, cmd, which, url),
+    }
+}
+
+fn chosen_by(app: &Shared, cmd: &str, which: &str, url: &str) -> Result<String, String> {
     let which = if which == "openbot" { "neobot" } else { which };
     match (cmd, OWN.contains(&which) || which == "neobot") {
         ("browser", _) => Ok(how(chosen(app)) + &super::missing::note(app)),
