@@ -101,6 +101,50 @@ impl Daemon {
     }
 }
 
+/// The owner types `neobot browser` in their own terminal: which browser, their choice, and a sign-in window are
+/// theirs before they are any agent's. A lane still gets none of it, and the commands that act in a page stay the chat roles'.
+#[tokio::test]
+async fn the_owner_chooses_the_browser_from_their_own_terminal() {
+    let d = Daemon::start("browser-owner").await;
+    let owner = [(HEADER, d.app.keys.owner.as_str())];
+    let (code, said, _) = d
+        .call("POST", "/api/safari", &owner, json!({"cmd": "browser"}))
+        .await;
+    assert_eq!(code, 200, "{said}");
+    assert!(
+        said.starts_with("neobot:"),
+        "NeoBot's own until they choose: {said}"
+    );
+    let use_own = json!({"cmd": "use", "target": "neobot"});
+    assert_eq!(d.code("POST", "/api/safari", &owner, use_own).await, 200);
+    assert_eq!(d.app.kv("browser").as_deref(), Some("neobot"));
+    // A sign-in window needs an address: nothing is opened for words that are none.
+    let (code, why, _) = d
+        .call(
+            "POST",
+            "/api/safari",
+            &owner,
+            json!({"cmd": "login", "url": "not an address"}),
+        )
+        .await;
+    assert_eq!(
+        (code, why.contains("http(s) address")),
+        (400, true),
+        "{why}"
+    );
+    // Acting in a page is not the owner's command: it is a chat role's.
+    let read = json!({"cmd": "read"});
+    assert_eq!(d.code("POST", "/api/safari", &owner, read).await, 400);
+    let lane = d.lane("lane-browser");
+    let lanes = [(HEADER, lane.as_str())];
+    let browser = json!({"cmd": "browser"});
+    assert_eq!(
+        d.code("POST", "/api/safari", &lanes, browser).await,
+        403,
+        "a lane stops at the door"
+    );
+}
+
 fn identity(app: &Shared, token: &str) -> super::who::Agent {
     let mut headers = axum::http::HeaderMap::new();
     headers.insert(HEADER, token.parse().unwrap());

@@ -21,6 +21,11 @@ pub async fn safari_route(
         .then(|| crate::sandbox::needs_mac(name))
         .transpose()
         .map_err(bad)?; // NeoBot's own browser works anywhere
+    if who.is_admin() && matches!(cmd, "browser" | "use" | "login") {
+        // the owner at their own terminal: which browser, their choice, a sign-in window
+        let url = b["url"].as_str().unwrap_or("");
+        return super::choice::owners(&app, cmd, target, url).map_err(bad);
+    }
     if super::uia::browser(which).is_some() {
         // the owner's Chrome or Edge, on Windows: the same roles, the same commands
         super::script::chat_role(&app, &agent.lane, &agent.role).map_err(bad)?;
