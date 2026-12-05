@@ -107,14 +107,15 @@ fn lane_runs_clippy_before_finish() {
 #[test]
 fn low_disk_asks_owner_once() {
     let asks = [
-        (8.0, false),
-        (4.0, false),
-        (3.0, true),
-        (5.5, true),
-        (9.0, true),
+        (8.0, false, false),
+        (4.0, false, false),
+        (3.0, true, false),
+        (5.5, true, false),
+        (9.0, true, false),
+        (4.0, false, true), // a card closed by itself in the last day: quiet
     ]
-    .map(|(gb, asked)| super::disk::low_disk_ask(gb, asked));
-    assert_eq!(asks, [None, Some(true), None, None, Some(false)]);
+    .map(|(gb, asked, quiet)| super::disk::low_disk_ask(gb, asked, quiet));
+    assert_eq!(asks, [None, Some(true), None, None, Some(false), None]);
     let dir = std::env::temp_dir().join(format!("tirith-lowdisk-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("big")).unwrap();
     std::fs::write(dir.join("big/f"), vec![1u8; 300_000]).unwrap();
@@ -173,16 +174,16 @@ fn autopilot_waits_for_dependency_items() {
 fn stale_owner_questions_close() {
     use crate::manager::stale_reason;
     let off = "Should I turn off the autopilot of tirith?";
-    assert_eq!(stale_reason(off, true, 50.0), None); // still on: the question applies
-    assert!(stale_reason(off, false, 50.0).is_some()); // already off: stale
-    assert!(stale_reason("¿Apagar el autopilot de superpolitika?", false, 50.0).is_some());
-    assert!(stale_reason("Enable the autopilot again?", true, 50.0).is_some());
+    assert_eq!(stale_reason(off, true, false), None); // still on: the question applies
+    assert!(stale_reason(off, false, false).is_some()); // already off: stale
+    assert!(stale_reason("¿Apagar el autopilot de superpolitika?", false, false).is_some());
+    assert!(stale_reason("Enable the autopilot again?", true, false).is_some());
     assert_eq!(
-        stale_reason("Enable the autopilot again?", false, 50.0),
+        stale_reason("Enable the autopilot again?", false, false),
         None
     );
     assert_eq!(
-        stale_reason("Approve $0.74 for the translation?", false, 50.0),
+        stale_reason("Approve $0.74 for the translation?", false, false),
         None
     );
 }
@@ -190,9 +191,41 @@ fn stale_owner_questions_close() {
 fn low_disk_question_closes_when_freed() {
     use crate::manager::stale_reason;
     let q = "Only 4.6 GB free on this disk: lanes will fail with No space left on device.";
-    assert_eq!(stale_reason(q, true, 4.6), None); // still low
-    assert_eq!(stale_reason(q, true, 9.0), None); // not above 10 GB yet
-    assert!(stale_reason(q, true, 39.0).is_some());
+    assert_eq!(stale_reason(q, true, false), None); // not 6 h above 10 GB yet
+    assert!(stale_reason(q, true, true).is_some());
+    assert_eq!(stale_reason("Approve $0.74?", true, true), None);
+}
+#[test]
+fn low_disk_card_closes_after_six_steady_hours() {
+    use super::disk_spell::{high_since, recovered};
+    let h = 3600;
+    // Free GB every hour: up above 10 for 5 h, a dip to 4.8, then 6 h above 10.
+    let disk = [
+        11.0, 12.0, 10.5, 11.0, 13.0, 4.8, 11.0, 12.0, 11.0, 10.2, 11.0, 12.0, 11.0,
+    ];
+    let (mut since, mut closes) = (None, vec![]);
+    for (i, free) in disk.iter().enumerate() {
+        let now = 1_000_000 + i as u64 * h;
+        since = high_since(*free, since, now);
+        closes.push(recovered(since, now));
+    }
+    let first = closes.iter().position(|c| *c);
+    assert_eq!(first, Some(12)); // the dip at hour 5 restarted the count: 6 h from hour 6
+    assert_eq!(high_since(10.0, Some(5), 9), None); // exactly 10 GB is not above
+    assert!(!recovered(Some(0), 6 * h - 1) && recovered(Some(0), 6 * h));
+}
+#[test]
+fn low_disk_card_stays_away_a_day_after_closing_itself() {
+    use super::disk_spell::quiet;
+    let (closed, h) = (Some(1_000_000), 3600);
+    assert!(quiet(4.8, closed, 1_000_000 + 23 * h)); // a dip to 4.8 GB the same day: no new card
+    assert!(!quiet(1.9, closed, 1_000_000 + h)); // below 2 GB: a new card at once
+    assert!(!quiet(4.8, closed, 1_000_000 + 24 * h)); // a day later: a new card again
+    assert!(!quiet(4.8, None, 1_000_000)); // never closed by itself
+    let ask =
+        |free, closed_at, now| super::disk::low_disk_ask(free, false, quiet(free, closed_at, now));
+    assert_eq!(ask(4.8, closed, 1_000_000 + h), None);
+    assert_eq!(ask(1.5, closed, 1_000_000 + h), Some(true));
 }
 /// A temp project `clnp` known to a fresh App at its own home: (app, repo, base). Its committed .gitignore ignores the owner's folders and the build caches.
 async fn cleanup_fixture(

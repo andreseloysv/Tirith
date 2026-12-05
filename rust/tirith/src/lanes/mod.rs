@@ -8,6 +8,7 @@ mod builds;
 mod cleanup;
 mod delete;
 mod disk;
+mod disk_spell;
 mod ended;
 mod exclude;
 mod failed;
@@ -40,6 +41,7 @@ pub use builds::shared_target;
 pub use cleanup::{cleanup_lane, cleanup_later};
 pub use delete::delete;
 pub use disk::free_gb;
+pub use disk_spell::{disk_card_closed, disk_recovered, is_disk_question};
 pub use live::{drain, tell};
 pub use logscan::this_run;
 #[cfg(test)]
