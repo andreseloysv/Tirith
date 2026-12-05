@@ -5,10 +5,10 @@ use std::path::Path;
 pub fn free_gb(dir: &Path) -> f64 {
     crate::os::free_gb(dir).unwrap_or(f64::MAX)
 }
-/// Ask once per low-disk spell: `asked` is whether a card is already out; it re-arms after the disk recovers (2 GB above the factory's limit).
-pub(super) fn low_disk_ask(free: f64, asked: bool) -> Option<bool> {
+/// Ask once per low-disk spell: `asked` is whether a card is already out (or still open); it re-arms after the disk recovers (2 GB above the factory's limit). `quiet`: a card closed by itself in the last day holds a new one back.
+pub(super) fn low_disk_ask(free: f64, asked: bool, quiet: bool) -> Option<bool> {
     let low = crate::factory::current().limits.low_disk_gb;
-    (!asked && free < low)
+    (!asked && !quiet && free < low)
         .then_some(true)
         .or((asked && free >= low + 2.0).then_some(false))
 }
@@ -40,7 +40,8 @@ pub(super) async fn warn_low_disk(app: &Shared) {
         "low_disk_asked",
         free_gb(&app.home.join("lanes")),
     );
-    let Some(ask) = low_disk_ask(free, app.kv(key).is_some()) else {
+    let asked = app.kv(key).is_some() || super::disk_spell::disk_card_open(app);
+    let Some(ask) = low_disk_ask(free, asked, super::disk_spell::disk_quiet(app, free)) else {
         return;
     };
     let Some(()) = ask.then_some(()) else {

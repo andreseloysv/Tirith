@@ -3,11 +3,15 @@ use super::cards::card_done;
 use super::open::owner_open;
 use crate::app::Shared;
 use serde_json::{json, Value};
-/// Why an open question no longer applies: it proposes turning its project's autopilot off (on) and that is already so.
-pub fn stale_reason(question: &str, autopilot_on: bool, free_gb: f64) -> Option<&'static str> {
+/// Why an open question no longer applies: a low-disk card once the disk has had more than 10 GB free for 6 hours in a row (`disk_recovered`), or it proposes turning its project's autopilot off (on) and that is already so.
+pub fn stale_reason(
+    question: &str,
+    autopilot_on: bool,
+    disk_recovered: bool,
+) -> Option<&'static str> {
     let q = question.to_lowercase();
-    let Some(()) = (!(q.contains("gb free on this disk") && free_gb > 10.0)).then_some(()) else {
-        return Some("the disk has more than 10 GB free again");
+    let Some(()) = (!(crate::lanes::is_disk_question(&q) && disk_recovered)).then_some(()) else {
+        return Some("the disk has had more than 10 GB free for 6 hours");
     };
     let has = |ws: &[&str]| ws.iter().any(|w| q.contains(w));
     let (off, on) = (
@@ -35,12 +39,13 @@ pub fn stale_reason(question: &str, autopilot_on: bool, free_gb: f64) -> Option<
     }
 }
 pub fn close_stale_questions(app: &Shared) {
+    let recovered = crate::lanes::disk_recovered(app);
     for o in owner_open(app) {
         let lane = o["lane"].as_str().unwrap_or("").to_string();
         if !lane.is_empty() && !app.lane(&lane).is_some_and(|l| l.status == "waiting") {
             release_card(app, o);
         } else if lane.is_empty() {
-            close_if_stale(app, &o);
+            close_if_stale(app, &o, recovered);
         }
     }
 }
@@ -55,7 +60,7 @@ fn release_card(app: &Shared, mut o: Value) {
     app.emit("owner", o);
 }
 /// A card of no lane whose question no longer applies is closed with the reason.
-fn close_if_stale(app: &Shared, o: &Value) {
+fn close_if_stale(app: &Shared, o: &Value, disk_recovered: bool) {
     let (id, project, q) = (
         o["id"].as_str().unwrap_or(""),
         o["project"].as_str().unwrap_or(""),
@@ -68,8 +73,13 @@ fn close_if_stale(app: &Shared, o: &Value) {
         } else {
             crate::lanes::autopilot_on(app, project)
         },
-        crate::lanes::free_gb(&app.home.join("lanes")),
+        disk_recovered,
     )
     .into_iter()
-    .for_each(|why| card_done(app, id, "closed", &format!("closed by NeoBot: {why}")));
+    .for_each(|why| {
+        card_done(app, id, "closed", &format!("closed by NeoBot: {why}"));
+        if crate::lanes::is_disk_question(q) {
+            crate::lanes::disk_card_closed(app); // no new low-disk card for a day unless below 2 GB
+        }
+    });
 }
